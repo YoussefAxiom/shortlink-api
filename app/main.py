@@ -24,7 +24,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
     app = FastAPI(
         title="shortlink-api",
-        version="1.1.0",
+        version="1.1.1",
         description=(
             "A small URL shortener with API-key protected writes, per-IP rate limiting, "
             "expiring links and click analytics."
