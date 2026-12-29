@@ -1,0 +1,18 @@
+# One-click deploy on Render's free plan.
+# Free instances have an ephemeral disk: the SQLite file resets when the
+# service redeploys or wakes from sleep. Attach a disk for real persistence.
+services:
+  - type: web
+    name: shortlink-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: SHORTLINK_API_KEY
+        generateValue: true
+      - key: SHORTLINK_BASE_URL
+        sync: false
+      - key: SHORTLINK_DB
+        value: /tmp/links.db
+      - key: SHORTLINK_CREATES_PER_HOUR
+        value: "30"

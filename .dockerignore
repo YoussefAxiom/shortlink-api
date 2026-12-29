@@ -1,0 +1,7 @@
+tests/
+*.db
+*.db-wal
+*.db-shm
+.git/
+__pycache__/
+.pytest_cache/

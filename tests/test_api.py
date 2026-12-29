@@ -1,0 +1,158 @@
+"""End-to-end tests through the HTTP layer, plus the rate limiter on its own."""
+
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.config import Settings
+from app.main import create_app
+from app.security import RateLimiter
+
+API_KEY = "test-key"
+HEADERS = {"X-API-Key": API_KEY}
+
+
+def make_client(**overrides) -> TestClient:
+    settings = Settings(
+        database_path=":memory:",
+        base_url="http://short.test",
+        api_key=API_KEY,
+        creates_per_hour=overrides.pop("creates_per_hour", 100),
+        default_expiry_days=overrides.pop("default_expiry_days", None),
+    )
+    return TestClient(create_app(settings))
+
+
+@pytest.fixture()
+def client() -> TestClient:
+    return make_client()
+
+
+def create(client: TestClient, **payload):
+    body = {"url": "https://codeforces.com/problemset/problem/4/A"}
+    body.update(payload)
+    return client.post("/api/links", json=body, headers=HEADERS)
+
+
+def test_health(client):
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+
+
+def test_create_returns_short_url(client):
+    response = create(client, custom_code="cf-4a")
+    assert response.status_code == 201
+    body = response.json()
+    assert body["code"] == "cf-4a"
+    assert body["short_url"] == "http://short.test/cf-4a"
+    assert body["target"] == "https://codeforces.com/problemset/problem/4/A"
+
+
+def test_create_without_api_key_is_rejected(client):
+    response = client.post("/api/links", json={"url": "https://example.com"})
+    assert response.status_code == 401
+
+
+def test_create_with_wrong_api_key_is_rejected(client):
+    response = client.post(
+        "/api/links", json={"url": "https://example.com"}, headers={"X-API-Key": "nope"}
+    )
+    assert response.status_code == 401
+
+
+def test_generated_codes_are_unique(client):
+    codes = {create(client).json()["code"] for _ in range(5)}
+    assert len(codes) == 5
+    assert all(len(code) == 7 for code in codes)
+
+
+def test_duplicate_custom_code_conflicts(client):
+    assert create(client, custom_code="taken").status_code == 201
+    second = create(client, custom_code="taken")
+    assert second.status_code == 409
+    assert "already used" in second.json()["detail"]
+
+
+def test_invalid_urls_are_rejected(client):
+    for bad in ["javascript:alert(1)", "ftp://example.com/file", "not a url"]:
+        response = client.post("/api/links", json={"url": bad}, headers=HEADERS)
+        assert response.status_code == 422, bad
+
+
+def test_reserved_and_malformed_codes_are_rejected(client):
+    assert create(client, custom_code="api").status_code == 422
+    assert create(client, custom_code="a b").status_code == 422
+    assert create(client, custom_code="x").status_code == 422
+
+
+def test_redirect_targets_the_link_and_records_a_click(client):
+    assert create(client, custom_code="gogo").status_code == 201
+    response = client.get("/gogo", follow_redirects=False, headers={"referer": "https://t.me/somechat"})
+    assert response.status_code == 307
+    assert response.headers["location"] == "https://codeforces.com/problemset/problem/4/A"
+
+    stats = client.get("/api/links/gogo/stats").json()
+    assert stats["total_clicks"] == 1
+    assert stats["top_referrers"][0] == {"source": "https://t.me/somechat", "clicks": 1}
+
+
+def test_unknown_code_is_404(client):
+    assert client.get("/nope", follow_redirects=False).status_code == 404
+    assert client.get("/api/links/nope").status_code == 404
+
+
+def test_expired_link_returns_410(client):
+    create(client, custom_code="old", expires_in_days=1)
+    conn = client.app.state.store.conn
+    conn.execute("UPDATE links SET expires_at = '2000-01-01T00:00:00Z' WHERE code = 'old'")
+    assert client.get("/old", follow_redirects=False).status_code == 410
+
+
+def test_delete_removes_the_link(client):
+    create(client, custom_code="bye")
+    assert client.delete("/api/links/bye", headers=HEADERS).status_code == 204
+    assert client.get("/api/links/bye").status_code == 404
+    assert client.delete("/api/links/bye", headers=HEADERS).status_code == 404
+
+
+def test_delete_requires_the_key(client):
+    create(client, custom_code="safe")
+    assert client.delete("/api/links/safe").status_code == 401
+    assert client.get("/api/links/safe").status_code == 200
+
+
+def test_list_returns_newest_first(client):
+    create(client, custom_code="one")
+    create(client, custom_code="two")
+    codes = [link["code"] for link in client.get("/api/links").json()]
+    assert codes[:2] == ["two", "one"]
+
+
+def test_rate_limit_blocks_after_the_limit():
+    client = make_client(creates_per_hour=2)
+    assert create(client).status_code == 201
+    assert create(client).status_code == 201
+    blocked = create(client)
+    assert blocked.status_code == 429
+    assert int(blocked.headers["Retry-After"]) >= 1
+
+
+def test_rate_limiter_window_slides():
+    now = [0.0]
+    limiter = RateLimiter(limit=2, window_seconds=10, clock=lambda: now[0])
+    assert limiter.check("ip")[0] is True
+    assert limiter.check("ip")[0] is True
+    allowed, wait = limiter.check("ip")
+    assert allowed is False and wait == 10
+    now[0] = 11.0
+    assert limiter.check("ip")[0] is True
+
+
+def test_stats_are_empty_for_a_new_link(client):
+    create(client, custom_code="fresh")
+    stats = client.get("/api/links/fresh/stats").json()
+    assert stats["total_clicks"] == 0
+    assert stats["clicks_by_day"] == []
+    assert stats["top_referrers"] == []
