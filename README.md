@@ -192,3 +192,16 @@ MIT
 **Why is the rate limit keyed on the API key or the socket peer address instead of `X-Forwarded-For`?**
 
 Because the caller writes that header. Trusting it by default lets anyone mint a fresh budget per request by inventing an address. The socket peer address cannot be spoofed at this layer, and an authenticated caller already has a stable identity - the key - so the limit follows that. `X-Forwarded-For` is only read when `SHORTLINK_TRUSTED_PROXY_HOPS` states how many proxies sit in front, which is the one case where the header is trustworthy.
+
+## Maintenance
+
+This is a service, not a demo: it has a changelog, a contributing guide, an issue template, and a habit of filing what goes wrong before fixing it.
+
+- [`CHANGELOG.md`](CHANGELOG.md) - every release, dated, with the issue it closed.
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) - how to run it, what a change needs, and the rule that no number in this repository may be invented.
+- [Issues](https://github.com/YoussefAxiom/shortlink-api/issues) - three defects were found by exercising the running service on 29 December 2026, filed with the exact request and response, fixed, and pinned with `tests/test_regressions.py`.
+
+Two behaviours worth knowing before you write a client:
+
+- **Unknown fields in a create request are rejected** with `422`, not ignored. The fields are `url`, `custom_code`, `expires_in_days` and `note`; a typo is an error.
+- **`HEAD` on a short link** answers like `GET` and is not counted as a click, so a monitor can check a link without inflating its analytics.

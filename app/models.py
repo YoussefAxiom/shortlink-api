@@ -5,13 +5,17 @@ from __future__ import annotations
 import re
 from urllib.parse import urlparse
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 CODE_PATTERN = re.compile(r"^[A-Za-z0-9_-]{3,32}$")
 RESERVED = {"api", "docs", "redoc", "openapi.json", "health", "admin", "static", "favicon.ico"}
 
 
 class CreateLinkRequest(BaseModel):
+    # A typo'd field name must be an error, not a silently dropped intent: a caller who
+    # sends "code" or "expires_at" would otherwise get a random permanent link and a 201.
+    model_config = ConfigDict(extra="forbid")
+
     url: str = Field(..., min_length=4, max_length=2048, examples=["https://codeforces.com/problemset"])
     custom_code: str | None = Field(
         default=None, min_length=3, max_length=32, examples=["cf-problems"]
@@ -25,7 +29,8 @@ class CreateLinkRequest(BaseModel):
         """Validate and normalise before the value is ever stored or redirected to.
 
         Normalisation: trimmed, scheme and host lower-cased, default port
-        dropped, empty path turned into "/". Everything else is preserved.
+        dropped, empty path turned into "/". The query string and the fragment are
+        preserved: a short link to an anchor must land on the anchor.
         """
         value = value.strip()
         parsed = urlparse(value)
@@ -41,7 +46,7 @@ class CreateLinkRequest(BaseModel):
         if port and not ((parsed.scheme == "http" and port == 80) or (parsed.scheme == "https" and port == 443)):
             netloc = f"{host}:{port}"
         path = parsed.path or "/"
-        return parsed._replace(scheme=parsed.scheme.lower(), netloc=netloc, path=path, fragment="").geturl()
+        return parsed._replace(scheme=parsed.scheme.lower(), netloc=netloc, path=path).geturl()
 
     @field_validator("custom_code")
     @classmethod

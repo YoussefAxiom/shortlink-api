@@ -24,7 +24,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
     app = FastAPI(
         title="shortlink-api",
-        version="1.0.0",
+        version="1.1.0",
         description=(
             "A small URL shortener with API-key protected writes, per-IP rate limiting, "
             "expiring links and click analytics."
@@ -167,14 +167,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         store.get_or_expire(code)  # an expired link has no analytics to show
         return store.stats(code)
 
-    @app.get("/{code}", include_in_schema=False)
+    @app.api_route("/{code}", methods=["GET", "HEAD"], include_in_schema=False)
     def follow(code: str, request: Request) -> RedirectResponse:
         link = store.get_or_expire(code)
-        store.record_click(
-            link,
-            referrer=request.headers.get("referer"),
-            user_agent=request.headers.get("user-agent"),
-        )
+        # A HEAD is a check, not a visit: link checkers and monitors must not inflate
+        # the click count of the link they are checking.
+        if request.method != "HEAD":
+            store.record_click(
+                link,
+                referrer=request.headers.get("referer"),
+                user_agent=request.headers.get("user-agent"),
+            )
         return RedirectResponse(url=link.target, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
 
     return app
