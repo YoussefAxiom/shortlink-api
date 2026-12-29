@@ -7,15 +7,26 @@ import time
 from collections import defaultdict, deque
 from typing import Deque
 
-from fastapi import Header, HTTPException, status
+from fastapi import HTTPException, Security, status
+from fastapi.security import APIKeyHeader
 
 from .config import Settings
+
+
+# Declared as a real security scheme so /docs shows an Authorize button and
+# the OpenAPI document tells callers which header to send.
+api_key_header = APIKeyHeader(
+    name="X-API-Key",
+    auto_error=False,
+    scheme_name="ApiKeyAuth",
+    description="Server API key. Required for POST and DELETE.",
+)
 
 
 def require_api_key(settings: Settings):
     """Build a dependency that checks the X-API-Key header."""
 
-    async def dependency(x_api_key: str | None = Header(default=None)) -> None:
+    async def dependency(x_api_key: str | None = Security(api_key_header)) -> None:
         if not settings.api_key:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

@@ -35,7 +35,7 @@ export SHORTLINK_API_KEY=dev-secret
 python -m uvicorn app.main:app --reload
 ```
 
-Open `http://127.0.0.1:8000/docs` for the generated OpenAPI documentation.
+Open `http://127.0.0.1:8000/docs` for the generated OpenAPI documentation. The API key is declared as a security scheme, so the **Authorize** button takes the key once and every protected call works from the page.
 
 Docker:
 
@@ -45,6 +45,10 @@ docker run -p 8000:8000 -e SHORTLINK_API_KEY=dev-secret shortlink-api
 ```
 
 Free deployment: `render.yaml` is a Render blueprint (Docker runtime, free plan, generated API key). Render's free instances have an ephemeral disk, so the SQLite file resets on redeploy or when the service wakes from sleep; attach a disk if you need the links to survive.
+
+## Live instance
+
+Deployed on Render's free plan: **https://shortlink-api-hv4c.onrender.com** — `GET /health`, `GET /api/links`, `GET /docs`. Free instances sleep when idle, so the first request after a pause can take up to a minute.
 
 ## A real session
 
