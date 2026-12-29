@@ -34,7 +34,7 @@ class CreateLinkRequest(BaseModel):
     def code_is_safe(cls, value: str | None) -> str | None:
         if value is None:
             return None
-        if not CODE_PATTERN.match(value):
+        if not CODE_PATTERN.fullmatch(value):
             raise ValueError("custom_code may only contain letters, digits, '-' and '_' (3-32 chars)")
         if value.lower() in RESERVED:
             raise ValueError(f"'{value}' is reserved")
@@ -61,11 +61,14 @@ class ReferrerCount(BaseModel):
 
 
 class PublicLinkResponse(BaseModel):
-    """The only link information anyone on the internet may see."""
+    """The only link information anyone on the internet may see.
+
+    No target, no note, no creation time. An expired link is not described
+    here at all: it answers 410, the same as everywhere else.
+    """
 
     code: str
     short_url: str
-    active: bool
     expires_at: str | None = None
 
 

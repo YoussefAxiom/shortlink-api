@@ -46,7 +46,7 @@ def test_private_endpoints_require_the_key(client):
 def test_public_view_exposes_only_limited_fields(client):
     create(client, custom_code="pub", note="internal note")
     body = client.get("/api/public/links/pub").json()
-    assert set(body) == {"code", "short_url", "active", "expires_at"}
+    assert set(body) == {"code", "short_url", "expires_at"}
     assert "target" not in body and "note" not in body
 
 
@@ -92,6 +92,15 @@ def test_create_without_api_key_is_rejected(client):
     assert response.status_code == 401
 
 
+def test_malformed_api_keys_are_rejected_consistently(client):
+    # HTTP headers are ASCII, so a non-ASCII key can never reach the server as a
+    # header; the shape check rejects anything that is not printable ASCII.
+    for bad in ["", "short", " " * 12, "key with space", "x" * 300, "key\ttab"]:
+        response = client.post("/api/links", json={"url": "https://example.com"},
+                               headers={"X-API-Key": bad})
+        assert response.status_code == 401, bad
+
+
 def test_create_with_wrong_api_key_is_rejected(client):
     response = client.post(
         "/api/links", json={"url": "https://example.com"}, headers={"X-API-Key": "nope"}
@@ -122,6 +131,8 @@ def test_reserved_and_malformed_codes_are_rejected(client):
     assert create(client, custom_code="api").status_code == 422
     assert create(client, custom_code="a b").status_code == 422
     assert create(client, custom_code="x").status_code == 422
+    assert create(client, custom_code="abc\n").status_code == 422  # no partial match
+    assert create(client, custom_code="abc!").status_code == 422
 
 
 def test_redirect_targets_the_link_and_records_a_click(client):
@@ -140,11 +151,16 @@ def test_unknown_code_is_404(client):
     assert client.get("/api/links/nope", headers=HEADERS).status_code == 404
 
 
-def test_expired_link_returns_410(client):
+def test_expired_link_returns_410_everywhere(client):
     create(client, custom_code="old", expires_in_days=1)
     conn = client.app.state.store.conn
     conn.execute("UPDATE links SET expires_at = '2000-01-01T00:00:00Z' WHERE code = 'old'")
     assert client.get("/old", follow_redirects=False).status_code == 410
+    assert client.get("/api/links/old", headers=HEADERS).status_code == 410
+    assert client.get("/api/links/old/stats", headers=HEADERS).status_code == 410
+    assert client.get("/api/public/links/old").status_code == 410
+    listed = [link["code"] for link in client.get("/api/links", headers=HEADERS).json()]
+    assert "old" not in listed
 
 
 def test_delete_removes_the_link(client):

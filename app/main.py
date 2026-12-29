@@ -117,32 +117,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         "/api/links/{code}",
         response_model=LinkResponse,
         dependencies=[Depends(api_key_dependency)],
-        responses={401: {"model": ErrorResponse}, 404: {"model": ErrorResponse}},
+        responses={401: {"model": ErrorResponse}, 404: {"model": ErrorResponse},
+                   410: {"model": ErrorResponse}},
         tags=["links"],
     )
     async def get_link(code: str) -> dict[str, object]:
         """Full metadata, including the note and the target: owner only."""
-        return store.get(code).as_dict(settings.base_url)
+        return store.get_or_expire(code).as_dict(settings.base_url)
 
     @app.get(
         "/api/public/links/{code}",
         response_model=PublicLinkResponse,
-        responses={404: {"model": ErrorResponse}},
+        responses={404: {"model": ErrorResponse}, 410: {"model": ErrorResponse}},
         tags=["public"],
     )
     async def public_link(code: str) -> dict[str, object]:
-        """The limited public view: no target, no note, no timestamps beyond expiry."""
-        link = store.get(code)
-        active = True
-        if link.expires_at:
-            from datetime import datetime, timezone
-
-            expires = datetime.fromisoformat(link.expires_at.replace("Z", "+00:00"))
-            active = expires > datetime.now(timezone.utc)
+        """The limited public view: no target, no note, no creation time."""
+        link = store.get_or_expire(code)
         return {
             "code": link.code,
             "short_url": f"{settings.base_url}/{link.code}",
-            "active": active,
             "expires_at": link.expires_at,
         }
 
@@ -163,10 +157,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         "/api/links/{code}/stats",
         response_model=StatsResponse,
         dependencies=[Depends(api_key_dependency)],
-        responses={401: {"model": ErrorResponse}, 404: {"model": ErrorResponse}},
+        responses={401: {"model": ErrorResponse}, 404: {"model": ErrorResponse},
+                   410: {"model": ErrorResponse}},
         tags=["analytics"],
     )
     async def link_stats(code: str) -> dict[str, object]:
+        store.get_or_expire(code)  # an expired link has no analytics to show
         return store.stats(code)
 
     @app.get("/{code}", include_in_schema=False)

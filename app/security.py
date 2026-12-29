@@ -23,6 +23,27 @@ api_key_header = APIKeyHeader(
 )
 
 
+API_KEY_MIN_LENGTH = 8
+API_KEY_MAX_LENGTH = 256
+
+
+def _well_formed(key: str | None) -> bool:
+    """Shape check only: length bounds and no whitespace or control characters."""
+    if not key:
+        return False
+    if not API_KEY_MIN_LENGTH <= len(key) <= API_KEY_MAX_LENGTH:
+        return False
+    return all(33 <= ord(ch) <= 126 for ch in key)
+
+
+def _constant_time_equal(left: str, right: str) -> bool:
+    """compare_digest, guarded for the non-ASCII case it refuses to handle."""
+    try:
+        return secrets.compare_digest(left.encode("utf-8"), right.encode("utf-8"))
+    except (TypeError, ValueError):
+        return False
+
+
 def require_api_key(settings: Settings):
     """Build a dependency that checks the X-API-Key header."""
 
@@ -32,7 +53,9 @@ def require_api_key(settings: Settings):
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="this server has no SHORTLINK_API_KEY configured, so writes are disabled",
             )
-        if not x_api_key or not secrets.compare_digest(x_api_key, settings.api_key):
+        # Reject malformed input before comparing, so a wrong key never reaches
+        # the comparison and a missing key cannot be told apart from a wrong one.
+        if not _well_formed(x_api_key) or not _constant_time_equal(x_api_key, settings.api_key):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="missing or wrong X-API-Key",

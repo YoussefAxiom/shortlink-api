@@ -125,8 +125,11 @@ class LinkStore:
         return link
 
     def list_recent(self, limit: int = 20) -> list[Link]:
+        """Newest first, expired links excluded: the list shows what still works."""
         rows = self.conn.execute(
-            "SELECT * FROM links ORDER BY id DESC LIMIT ?", (limit,)
+            "SELECT * FROM links WHERE expires_at IS NULL OR expires_at > ?"
+            " ORDER BY id DESC LIMIT ?",
+            (iso(utcnow()), limit),
         ).fetchall()
         return [self._row_to_link(row) for row in rows]
 
