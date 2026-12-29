@@ -186,3 +186,9 @@ $ curl -s http://127.0.0.1:8099/api/links/cf-4a/stats
 ## License
 
 MIT
+
+## Interview question
+
+**Why is the rate limit keyed on the API key or the socket peer address instead of `X-Forwarded-For`?**
+
+Because the caller writes that header. Trusting it by default lets anyone mint a fresh budget per request by inventing an address. The socket peer address cannot be spoofed at this layer, and an authenticated caller already has a stable identity - the key - so the limit follows that. `X-Forwarded-For` is only read when `SHORTLINK_TRUSTED_PROXY_HOPS` states how many proxies sit in front, which is the one case where the header is trustworthy.
