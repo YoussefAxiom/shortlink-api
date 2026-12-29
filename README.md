@@ -48,7 +48,27 @@ Free deployment: `render.yaml` is a Render blueprint (Docker runtime, free plan,
 
 ## Live instance
 
-Deployed on Render's free plan: **https://shortlink-api-hv4c.onrender.com** — `GET /health`, `GET /api/links`, `GET /docs`. Free instances sleep when idle, so the first request after a pause can take up to a minute.
+Deployed on Render's free plan: **https://shortlink-api-hv4c.onrender.com**
+
+```
+$ curl https://shortlink-api-hv4c.onrender.com/health
+{"status":"ok","links":1}
+
+$ curl -X POST https://shortlink-api-hv4c.onrender.com/api/links \
+    -H 'Content-Type: application/json' -H 'X-API-Key: <key>' \
+    -d '{"url":"https://codeforces.com/profile/Youssef_CS","custom_code":"cf-youssef","expires_in_days":30}'
+{"code":"cf-youssef","short_url":"https://shortlink-api-hv4c.onrender.com/cf-youssef",
+ "target":"https://codeforces.com/profile/Youssef_CS","expires_at":"2027-01-28T10:00:49Z"}
+
+$ curl -sI https://shortlink-api-hv4c.onrender.com/cf-youssef | head -1
+HTTP/1.1 307 Temporary Redirect
+
+$ curl https://shortlink-api-hv4c.onrender.com/api/links/cf-youssef/stats
+{"code":"cf-youssef","total_clicks":1,"clicks_by_day":[{"day":"2026-12-29","clicks":1}],
+ "top_referrers":[{"source":"https://t.me/icpc_obour","clicks":1}]}
+```
+
+Free instances sleep when idle, so the first request after a pause can take up to a minute.
 
 ## A real session
 
