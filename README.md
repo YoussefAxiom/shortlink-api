@@ -50,7 +50,9 @@ Free deployment: `render.yaml` is a Render blueprint (Docker runtime, free plan)
 
 ## Live instance
 
-Deployed on Render's free plan: **https://shortlink-api-hv4c.onrender.com**
+Deployed on Render's free plan: **https://shortlink-api-hv4c.onrender.com/docs** — the interactive API docs. The root path serves nothing, and free instances sleep when idle, so the first request can take up to a minute.
+
+The block below is a real session recorded against that instance. The database lives on the free plan's ephemeral disk, so the `cf-youssef` link from that session is gone after a redeploy; recreate it with the POST call.
 
 ```
 $ curl https://shortlink-api-hv4c.onrender.com/health
