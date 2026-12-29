@@ -74,7 +74,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse(status_code=409, content={"detail": str(exc)})
 
     # -- routes ------------------------------------------------------------
-    @app.get("/health", tags=["meta"])
+    @app.api_route("/health", methods=["GET", "HEAD"], tags=["meta"])
     def health() -> dict[str, object]:
         return {"status": "ok", "links": store.count_links()}
 

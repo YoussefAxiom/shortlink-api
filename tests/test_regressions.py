@@ -90,3 +90,14 @@ def test_head_redirects_like_get_without_counting_a_click(client: TestClient) ->
 
 def test_head_on_an_unknown_code_is_a_404(client: TestClient) -> None:
     assert client.head("/nothing-here", follow_redirects=False).status_code == 404
+
+
+# The HEAD fix above opened a regression: the catch-all /{code} route started matching
+# HEAD /health, so a monitor checking liveness got a 404 instead of a 200.
+def test_head_on_health_still_answers_200(client: TestClient) -> None:
+    get_response = client.get("/health")
+    head_response = client.head("/health")
+    assert get_response.status_code == 200
+    assert head_response.status_code == 200
+    assert head_response.content == b"", "a HEAD response carries no body"
+    assert get_response.json()["status"] == "ok"

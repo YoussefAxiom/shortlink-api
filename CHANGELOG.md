@@ -12,6 +12,10 @@ Three defects found by exercising the running service, filed as issues, fixed, a
 - **The URL fragment is preserved** ([#2](https://github.com/YoussefAxiom/shortlink-api/issues/2)). `https://example.com/p?x=1#frag` used to be stored as `https://example.com/p?x=1`, landing the visitor at the top of the page instead of the section. The fragment now survives normalisation and reaches the `Location` header.
 - **`HEAD` on a short link answers like `GET`** ([#3](https://github.com/YoussefAxiom/shortlink-api/issues/3)). The redirect route answered `405 Method Not Allowed` to `HEAD` when the app was served directly, which breaks link checkers and uptime monitors. It now returns `307` with the same `Location`, and a `HEAD` is deliberately **not** counted as a click.
 
+### Fixed after the release was deployed
+
+- **`HEAD /health` answered `404`** once `HEAD` was allowed on the redirect route: the catch-all `/{code}` route started matching the liveness endpoint, so a monitor checking with `HEAD` saw a dead service. `/health` now answers both methods, and `test_head_on_health_still_answers_200` pins it. Found by re-reading the deployed instance after the deploy, not by the test suite, which is the point of checking the live thing.
+
 ### Added
 
 - `tests/test_regressions.py`: seven tests, one per defect and one per boundary (a known field still accepted, a percent-encoded fragment, `HEAD` on an unknown code).
