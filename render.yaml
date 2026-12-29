@@ -18,3 +18,5 @@ services:
         value: "30"
       - key: SHORTLINK_TRUSTED_PROXY_HOPS
         value: "1"
+      - key: SHORTLINK_RETENTION_DAYS
+        value: "90"

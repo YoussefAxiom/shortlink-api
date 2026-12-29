@@ -22,12 +22,26 @@ class CreateLinkRequest(BaseModel):
     @field_validator("url")
     @classmethod
     def only_http_urls(cls, value: str) -> str:
+        """Validate and normalise before the value is ever stored or redirected to.
+
+        Normalisation: trimmed, scheme and host lower-cased, default port
+        dropped, empty path turned into "/". Everything else is preserved.
+        """
+        value = value.strip()
         parsed = urlparse(value)
         if parsed.scheme not in {"http", "https"}:
             raise ValueError("url must start with http:// or https://")
-        if not parsed.netloc or "." not in parsed.netloc:
+        host = (parsed.hostname or "").lower()
+        if not host or "." not in host:
             raise ValueError("url must include a domain")
-        return value
+        if parsed.username or parsed.password:
+            raise ValueError("url must not embed credentials")
+        port = parsed.port
+        netloc = host
+        if port and not ((parsed.scheme == "http" and port == 80) or (parsed.scheme == "https" and port == 443)):
+            netloc = f"{host}:{port}"
+        path = parsed.path or "/"
+        return parsed._replace(scheme=parsed.scheme.lower(), netloc=netloc, path=path, fragment="").geturl()
 
     @field_validator("custom_code")
     @classmethod

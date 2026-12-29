@@ -72,6 +72,35 @@ def test_forwarded_header_is_ignored_without_a_trusted_proxy():
     assert client_a.post("/api/links", json={"url": "https://example.com"}).status_code == 401
 
 
+def test_url_is_normalised_before_storing(client):
+    response = create(client, url="  HTTPS://Codeforces.COM:443/problemset  ", custom_code="norm")
+    assert response.status_code == 201
+    assert response.json()["target"] == "https://codeforces.com/problemset"
+
+
+def test_health_counts_every_link(client):
+    for i in range(3):
+        create(client, custom_code=f"count{i}")
+    assert client.get("/health").json()["links"] == 3
+
+
+def test_deleting_a_link_after_a_click_removes_its_analytics(client):
+    create(client, custom_code="clicky")
+    client.get("/clicky", follow_redirects=False)
+    assert client.get("/api/links/clicky/stats", headers=HEADERS).json()["total_clicks"] == 1
+    assert client.delete("/api/links/clicky", headers=HEADERS).status_code == 204
+    assert client.get("/api/links/clicky/stats", headers=HEADERS).status_code == 404
+
+
+def test_expiry_timestamp_matches_the_requested_days(client):
+    from datetime import datetime, timedelta, timezone
+
+    body = create(client, custom_code="timer", expires_in_days=7).json()
+    expires = datetime.fromisoformat(body["expires_at"].replace("Z", "+00:00"))
+    delta = expires - datetime.now(timezone.utc)
+    assert timedelta(days=6, hours=23) < delta < timedelta(days=7, minutes=1)
+
+
 def test_health(client):
     response = client.get("/health")
     assert response.status_code == 200

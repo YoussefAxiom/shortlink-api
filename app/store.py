@@ -133,6 +133,26 @@ class LinkStore:
         ).fetchall()
         return [self._row_to_link(row) for row in rows]
 
+    def count_links(self) -> int:
+        """Exact count for /health: a LIMIT would quietly cap it."""
+        return int(self.conn.execute("SELECT COUNT(*) AS n FROM links").fetchone()["n"])
+
+    def purge(self, retention_days: int) -> dict[str, int]:
+        """Retention: drop clicks and links older than the window.
+
+        Links are deleted only when they are both expired and older than the
+        window, so an active link never disappears because of age alone.
+        """
+        from datetime import timedelta
+
+        cutoff = iso(utcnow() - timedelta(days=retention_days))
+        clicks = self.conn.execute("DELETE FROM clicks WHERE clicked_at < ?", (cutoff,)).rowcount
+        links = self.conn.execute(
+            "DELETE FROM links WHERE created_at < ? AND expires_at IS NOT NULL AND expires_at < ?",
+            (cutoff, iso(utcnow())),
+        ).rowcount
+        return {"clicks_deleted": clicks, "links_deleted": links}
+
     def code_exists(self, code: str) -> bool:
         return self.conn.execute("SELECT 1 FROM links WHERE code = ?", (code,)).fetchone() is not None
 

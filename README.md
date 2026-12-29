@@ -32,7 +32,7 @@ Design decisions that matter in an interview:
 ## Run it
 
 ```bash
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt   # includes pytest and httpx; the image installs requirements.txt only
 export SHORTLINK_API_KEY=dev-secret
 python -m uvicorn app.main:app --reload
 ```
@@ -46,7 +46,7 @@ docker build -t shortlink-api .
 docker run -p 8000:8000 -e SHORTLINK_API_KEY=dev-secret shortlink-api
 ```
 
-Free deployment: `render.yaml` is a Render blueprint (Docker runtime, free plan, generated API key). Render's free instances have an ephemeral disk, so the SQLite file resets on redeploy or when the service wakes from sleep; attach a disk if you need the links to survive.
+Free deployment: `render.yaml` is a Render blueprint (Docker runtime, free plan). Render's free instances have an ephemeral disk, so the blueprint points `SHORTLINK_DB` at `/tmp/links.db` and the data resets on redeploy or when the service wakes from sleep; attach a disk and change the path to `/data/links.db` if the links must survive. The image itself defaults to `/data/links.db` and runs as an unprivileged user (`appuser`, uid 10001) that owns only that directory.
 
 ## Live instance
 
@@ -103,13 +103,20 @@ $ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8099/does-not-exist
 404
 ```
 
+## Data, retention and schema
+
+- **One file, WAL mode.** `SHORTLINK_DB` is the only storage setting: `/data/links.db` in the image, `/tmp/links.db` on the free Render blueprint.
+- **Retention.** On startup the app deletes clicks older than `SHORTLINK_RETENTION_DAYS` (default 90) and links that are both expired and older than the window. An active link is never removed for age alone.
+- **Schema versioning.** `app/db.py` keeps a `schema_version` table and applies numbered steps from `MIGRATIONS`, so a deploy upgrades an existing database instead of guessing at its shape.
+- **Concurrency.** The endpoints are plain `def`, not `async def`: FastAPI runs them in its threadpool, so SQLite work never blocks the event loop.
+
 ## Tests
 
 ```bash
-python -m pytest tests -q      # 21 passed
+python -m pytest tests -q      # 26 passed
 ```
 
-Covered: health, creating with a valid and an invalid key, generated codes being unique, duplicate and reserved custom codes, bad URLs, redirect plus click recording, `404` for unknown codes, `410` for expired links, delete (and delete without the key), newest-first listing, the rate limiter blocking the third create in a window, the limiter's sliding window on a fake clock, empty stats for a fresh link, the private endpoints returning `401` without the key, the public view exposing exactly four fields, and rate limiting following the API key rather than a spoofable `X-Forwarded-For`. CI runs the suite on Python 3.10 and 3.12 and then boots a real uvicorn process and polls `/health`.
+Covered: health (including the exact link count), URL normalisation before storing, creating with a valid and an invalid key, generated codes being unique, duplicate and reserved custom codes, bad URLs, redirect plus click recording, `404` for unknown codes, `410` for expired links, delete (and delete without the key), newest-first listing, the rate limiter blocking the third create in a window, the limiter's sliding window on a fake clock, empty stats for a fresh link, the private endpoints returning `401` without the key, the public view exposing exactly three fields, deleting a link after a click (analytics disappear with it), the expiry timestamp matching the requested days, and rate limiting following the API key rather than a spoofable `X-Forwarded-For`. CI runs the suite on Python 3.10 and 3.12 and then boots a real uvicorn process and polls `/health`.
 
 ## Project layout
 
@@ -149,7 +156,7 @@ MIT
 **التشغيل**
 
 ```bash
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt   # includes pytest and httpx; the image installs requirements.txt only
 export SHORTLINK_API_KEY=dev-secret
 python -m uvicorn app.main:app --reload
 ```

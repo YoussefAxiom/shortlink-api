@@ -27,6 +27,25 @@ CREATE INDEX IF NOT EXISTS idx_clicks_link ON clicks(link_id, clicked_at);
 """
 
 
+# Bump this when SCHEMA changes and add a step to MIGRATIONS.
+SCHEMA_VERSION = 1
+
+MIGRATIONS: dict[int, str] = {}
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    conn.execute("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)")
+    row = conn.execute("SELECT version FROM schema_version").fetchone()
+    current = row["version"] if row else 0
+    if not row:
+        conn.execute("INSERT INTO schema_version (version) VALUES (0)")
+    for version in range(current + 1, SCHEMA_VERSION + 1):
+        step = MIGRATIONS.get(version)
+        if step:
+            conn.executescript(step)
+        conn.execute("UPDATE schema_version SET version = ?", (version,))
+
+
 def connect(path: str) -> sqlite3.Connection:
     """Open a connection with sane defaults.
 
@@ -40,4 +59,5 @@ def connect(path: str) -> sqlite3.Connection:
     if path != ":memory:":
         conn.execute("PRAGMA journal_mode = WAL")
     conn.executescript(SCHEMA)
+    _migrate(conn)
     return conn

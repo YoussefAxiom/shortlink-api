@@ -33,6 +33,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     conn = connect(settings.database_path)
     store = LinkStore(conn)
+    if settings.retention_days > 0:
+        store.purge(settings.retention_days)
     limiter = RateLimiter(limit=settings.creates_per_hour, window_seconds=3600)
 
     def rate_limit_identity(request: Request, api_key: str | None) -> str:
@@ -73,8 +75,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # -- routes ------------------------------------------------------------
     @app.get("/health", tags=["meta"])
-    async def health() -> dict[str, object]:
-        return {"status": "ok", "links": len(store.list_recent(limit=1000))}
+    def health() -> dict[str, object]:
+        return {"status": "ok", "links": store.count_links()}
 
     @app.post(
         "/api/links",
@@ -84,7 +86,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         responses={401: {"model": ErrorResponse}, 409: {"model": ErrorResponse}, 429: {"model": ErrorResponse}},
         tags=["links"],
     )
-    async def create_link(payload: CreateLinkRequest, request: Request,
+    def create_link(payload: CreateLinkRequest, request: Request,
                           x_api_key: str | None = Header(default=None)) -> JSONResponse:
         allowed, retry_after = limiter.check(rate_limit_identity(request, x_api_key))
         if not allowed:
@@ -109,7 +111,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         dependencies=[Depends(api_key_dependency)],
         tags=["links"],
     )
-    async def list_links(limit: int = 20) -> list[dict[str, object]]:
+    def list_links(limit: int = 20) -> list[dict[str, object]]:
         limit = max(1, min(limit, 100))
         return [link.as_dict(settings.base_url) for link in store.list_recent(limit)]
 
@@ -121,7 +123,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                    410: {"model": ErrorResponse}},
         tags=["links"],
     )
-    async def get_link(code: str) -> dict[str, object]:
+    def get_link(code: str) -> dict[str, object]:
         """Full metadata, including the note and the target: owner only."""
         return store.get_or_expire(code).as_dict(settings.base_url)
 
@@ -131,7 +133,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         responses={404: {"model": ErrorResponse}, 410: {"model": ErrorResponse}},
         tags=["public"],
     )
-    async def public_link(code: str) -> dict[str, object]:
+    def public_link(code: str) -> dict[str, object]:
         """The limited public view: no target, no note, no creation time."""
         link = store.get_or_expire(code)
         return {
@@ -147,7 +149,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         responses={404: {"model": ErrorResponse}},
         tags=["links"],
     )
-    async def delete_link(code: str) -> Response:
+    def delete_link(code: str) -> Response:
         store.delete(code)
         # 204 means "no body", and some FastAPI versions reject a returned
         # value here, so return an explicit empty Response.
@@ -161,12 +163,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                    410: {"model": ErrorResponse}},
         tags=["analytics"],
     )
-    async def link_stats(code: str) -> dict[str, object]:
+    def link_stats(code: str) -> dict[str, object]:
         store.get_or_expire(code)  # an expired link has no analytics to show
         return store.stats(code)
 
     @app.get("/{code}", include_in_schema=False)
-    async def follow(code: str, request: Request) -> RedirectResponse:
+    def follow(code: str, request: Request) -> RedirectResponse:
         link = store.get_or_expire(code)
         store.record_click(
             link,
