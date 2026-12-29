@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import Depends, FastAPI, Request, status
+from fastapi import Depends, FastAPI, Request, Response, status
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from .config import Settings
@@ -103,8 +103,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         responses={404: {"model": ErrorResponse}},
         tags=["links"],
     )
-    async def delete_link(code: str) -> None:
+    async def delete_link(code: str) -> Response:
         store.delete(code)
+        # 204 means "no body", and some FastAPI versions reject a returned
+        # value here, so return an explicit empty Response.
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     @app.get(
         "/api/links/{code}/stats",
