@@ -16,3 +16,5 @@ services:
         value: /tmp/links.db
       - key: SHORTLINK_CREATES_PER_HOUR
         value: "30"
+      - key: SHORTLINK_TRUSTED_PROXY_HOPS
+        value: "1"

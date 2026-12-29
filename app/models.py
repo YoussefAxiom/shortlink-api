@@ -60,6 +60,15 @@ class ReferrerCount(BaseModel):
     clicks: int
 
 
+class PublicLinkResponse(BaseModel):
+    """The only link information anyone on the internet may see."""
+
+    code: str
+    short_url: str
+    active: bool
+    expires_at: str | None = None
+
+
 class StatsResponse(BaseModel):
     code: str
     target: str

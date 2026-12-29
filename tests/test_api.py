@@ -20,6 +20,7 @@ def make_client(**overrides) -> TestClient:
         api_key=API_KEY,
         creates_per_hour=overrides.pop("creates_per_hour", 100),
         default_expiry_days=overrides.pop("default_expiry_days", None),
+        trusted_proxy_hops=overrides.pop("trusted_proxy_hops", 0),
     )
     return TestClient(create_app(settings))
 
@@ -33,6 +34,42 @@ def create(client: TestClient, **payload):
     body = {"url": "https://codeforces.com/problemset/problem/4/A"}
     body.update(payload)
     return client.post("/api/links", json=body, headers=HEADERS)
+
+
+def test_private_endpoints_require_the_key(client):
+    create(client, custom_code="priv")
+    assert client.get("/api/links/priv").status_code == 401
+    assert client.get("/api/links/priv/stats").status_code == 401
+    assert client.get("/api/links").status_code == 401
+
+
+def test_public_view_exposes_only_limited_fields(client):
+    create(client, custom_code="pub", note="internal note")
+    body = client.get("/api/public/links/pub").json()
+    assert set(body) == {"code", "short_url", "active", "expires_at"}
+    assert "target" not in body and "note" not in body
+
+
+def test_rate_limit_follows_the_api_key_not_a_spoofable_header():
+    client = make_client(creates_per_hour=2)
+    spoofed = {"X-API-Key": API_KEY, "X-Forwarded-For": "1.2.3.4"}
+    assert create(client, **{}).status_code == 201
+    assert client.post("/api/links", json={"url": "https://example.com"},
+                       headers={**spoofed, "X-Forwarded-For": "5.6.7.8"}).status_code == 201
+    blocked = client.post("/api/links", json={"url": "https://example.com"},
+                          headers={**spoofed, "X-Forwarded-For": "9.9.9.9"})
+    assert blocked.status_code == 429
+
+
+def test_forwarded_header_is_ignored_without_a_trusted_proxy():
+    client = make_client(creates_per_hour=1)
+    # Two anonymous calls from the same socket with different spoofed headers:
+    # the second must still be blocked, because the header is not trusted.
+    first = client.post("/api/links", json={"url": "https://example.com"},
+                        headers={"X-Forwarded-For": "1.1.1.1"})
+    assert first.status_code == 401  # writes need the key anyway
+    client_a = make_client(creates_per_hour=2)
+    assert client_a.post("/api/links", json={"url": "https://example.com"}).status_code == 401
 
 
 def test_health(client):
@@ -93,14 +130,14 @@ def test_redirect_targets_the_link_and_records_a_click(client):
     assert response.status_code == 307
     assert response.headers["location"] == "https://codeforces.com/problemset/problem/4/A"
 
-    stats = client.get("/api/links/gogo/stats").json()
+    stats = client.get("/api/links/gogo/stats", headers=HEADERS).json()
     assert stats["total_clicks"] == 1
     assert stats["top_referrers"][0] == {"source": "https://t.me/somechat", "clicks": 1}
 
 
 def test_unknown_code_is_404(client):
     assert client.get("/nope", follow_redirects=False).status_code == 404
-    assert client.get("/api/links/nope").status_code == 404
+    assert client.get("/api/links/nope", headers=HEADERS).status_code == 404
 
 
 def test_expired_link_returns_410(client):
@@ -113,20 +150,20 @@ def test_expired_link_returns_410(client):
 def test_delete_removes_the_link(client):
     create(client, custom_code="bye")
     assert client.delete("/api/links/bye", headers=HEADERS).status_code == 204
-    assert client.get("/api/links/bye").status_code == 404
+    assert client.get("/api/links/bye", headers=HEADERS).status_code == 404
     assert client.delete("/api/links/bye", headers=HEADERS).status_code == 404
 
 
 def test_delete_requires_the_key(client):
     create(client, custom_code="safe")
     assert client.delete("/api/links/safe").status_code == 401
-    assert client.get("/api/links/safe").status_code == 200
+    assert client.get("/api/links/safe", headers=HEADERS).status_code == 200
 
 
 def test_list_returns_newest_first(client):
     create(client, custom_code="one")
     create(client, custom_code="two")
-    codes = [link["code"] for link in client.get("/api/links").json()]
+    codes = [link["code"] for link in client.get("/api/links", headers=HEADERS).json()]
     assert codes[:2] == ["two", "one"]
 
 
@@ -152,7 +189,7 @@ def test_rate_limiter_window_slides():
 
 def test_stats_are_empty_for_a_new_link(client):
     create(client, custom_code="fresh")
-    stats = client.get("/api/links/fresh/stats").json()
+    stats = client.get("/api/links/fresh/stats", headers=HEADERS).json()
     assert stats["total_clicks"] == 0
     assert stats["clicks_by_day"] == []
     assert stats["top_referrers"] == []

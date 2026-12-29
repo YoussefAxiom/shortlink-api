@@ -11,8 +11,12 @@ class Settings:
     database_path: str = "links.db"
     base_url: str = "http://localhost:8000"
     api_key: str = ""
-    creates_per_hour: int = 60
+    creates_per_hour: int = 30
     default_expiry_days: int | None = None
+    # How many reverse proxies in front of the app may be trusted when reading
+    # X-Forwarded-For. 0 means "trust nothing": the socket peer address is used.
+    # Render sits behind one proxy, so a deployment there sets 1.
+    trusted_proxy_hops: int = 0
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -21,6 +25,7 @@ class Settings:
             database_path=os.environ.get("SHORTLINK_DB", "links.db"),
             base_url=os.environ.get("SHORTLINK_BASE_URL", "http://localhost:8000").rstrip("/"),
             api_key=os.environ.get("SHORTLINK_API_KEY", ""),
-            creates_per_hour=int(os.environ.get("SHORTLINK_CREATES_PER_HOUR", "60")),
+            creates_per_hour=int(os.environ.get("SHORTLINK_CREATES_PER_HOUR", "30")),
+            trusted_proxy_hops=int(os.environ.get("SHORTLINK_TRUSTED_PROXY_HOPS", "0")),
             default_expiry_days=int(expiry) if expiry.isdigit() else None,
         )
