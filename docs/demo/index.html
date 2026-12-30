@@ -84,15 +84,15 @@
   -H "x-api-key: $SHORTLINK_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"url": "https://github.com/YoussefAxiom/shortlink-api",
-       "custom_code": "shortlink-demo",
+       "custom_code": "demo-recorded",
        "expires_in_days": 7}'</pre>
         <div class="lbl">Response <span class="status">201 Created</span></div>
 <pre>{
-  "code": "shortlink-demo",
-  "short_url": "https://shortlink-api-hv4c.onrender.com/shortlink-demo",
+  "code": "demo-recorded",
+  "short_url": "https://shortlink-api-hv4c.onrender.com/demo-recorded",
   "target": "https://github.com/YoussefAxiom/shortlink-api",
-  "created_at": "2026-12-30T06:24:52Z",
-  "expires_at": "2027-01-06T06:24:52Z",
+  "created_at": "2026-12-30T07:06:11Z",
+  "expires_at": "2027-01-06T07:06:11Z",
   "note": null
 }</pre>
       </div>
@@ -100,13 +100,13 @@
 
     <h2 style="font-size:1.05rem;margin:26px 0 4px">2 · Open the short link</h2>
     <div class="ex">
-      <div class="ex-head"><span class="m get">GET</span> /shortlink-demo <span style="margin-left:auto">no key needed to follow a link</span></div>
+      <div class="ex-head"><span class="m get">GET</span> /demo-recorded <span style="margin-left:auto">no key needed to follow a link</span></div>
       <div class="ex-body">
         <div class="lbl">Request</div>
-<pre>curl -i https://shortlink-api-hv4c.onrender.com/shortlink-demo</pre>
+<pre>curl -i https://shortlink-api-hv4c.onrender.com/demo-recorded</pre>
         <div class="lbl">Response <span class="status redir">307 Temporary Redirect</span></div>
 <pre>HTTP/2 307
-date: Wed, 30 Dec 2026 06:24:58 GMT
+date: Wed, 30 Dec 2026 07:06:15 GMT
 location: https://github.com/YoussefAxiom/shortlink-api
 x-render-origin-server: uvicorn</pre>
       </div>
@@ -114,14 +114,14 @@ x-render-origin-server: uvicorn</pre>
 
     <h2 style="font-size:1.05rem;margin:26px 0 4px">3 · Read the click analytics</h2>
     <div class="ex">
-      <div class="ex-head"><span class="m get">GET</span> /api/links/shortlink-demo/stats <span style="margin-left:auto">writes and stats need the API key</span></div>
+      <div class="ex-head"><span class="m get">GET</span> /api/links/demo-recorded/stats <span style="margin-left:auto">writes and stats need the API key</span></div>
       <div class="ex-body">
         <div class="lbl">Request</div>
-<pre>curl -i https://shortlink-api-hv4c.onrender.com/api/links/shortlink-demo/stats \
+<pre>curl -i https://shortlink-api-hv4c.onrender.com/api/links/demo-recorded/stats \
   -H "x-api-key: $SHORTLINK_API_KEY"</pre>
         <div class="lbl">Response <span class="status">200 OK</span></div>
 <pre>{
-  "code": "shortlink-demo",
+  "code": "demo-recorded",
   "target": "https://github.com/YoussefAxiom/shortlink-api",
   "total_clicks": 1,
   "clicks_by_day": [{"day": "2026-12-30", "clicks": 1}],
@@ -131,6 +131,13 @@ x-render-origin-server: uvicorn</pre>
     </div>
 
     <p class="hint">The one recorded click is the redirect in example 2 — the counter is real, not a fixture.</p>
+    <p class="note" style="margin-top:16px">
+      <strong>The short URL above is a recorded value, not a promise.</strong> It was a working link when the
+      response was captured, but the free instance keeps its data on a disk that resets when it restarts, so the
+      code may already be gone by the time you read this. What holds regardless is the shape: a create returns
+      <code class="k">201</code> with the code and the expiry, following the code returns <code class="k">307</code>
+      with a <code class="k">Location</code> header, and the stats endpoint returns the click counts.
+    </p>
   </section>
 
   <section>
