@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>shortlink-api — live demo</title>
-<meta name="description" content="shortlink-api: a URL shortener API with API-key writes, rate limiting, expiring links and click analytics. Real recorded requests and responses from the running service.">
+<title>shortlink-api — recorded API responses</title>
+<meta name="description" content="shortlink-api: a URL shortener API with API-key writes, rate limiting, expiring links and click analytics. Real requests and responses recorded from the running service on 30 December 2026.">
 <style>
   :root{
     --bg:#070b14; --panel:#0e1524; --panel-2:#0b1220; --line:#1e2a3f; --ink:#e8eefc;
@@ -53,7 +53,7 @@
 <body>
 <div class="wrap">
   <header>
-    <h1><span>shortlink-api</span> — live demo</h1>
+    <h1><span>shortlink-api</span> — recorded API responses</h1>
     <p class="lede">A URL shortener API that behaves like a real service: API-key protected writes, rate limiting keyed on the caller, expiring links and click analytics.</p>
   </header>
 
@@ -64,17 +64,17 @@
   </p>
 
   <div class="actions">
-    <a class="btn" href="https://shortlink-api-hv4c.onrender.com/docs" target="_blank" rel="noopener">Try the live API</a>
+    <a class="btn" href="#examples">See the recorded responses</a>
     <a class="btn ghost" href="https://github.com/YoussefAxiom/shortlink-api" target="_blank" rel="noopener">Source on GitHub</a>
   </div>
-  <p class="hint">The live API runs on a free instance, so the first load after a quiet spell can take up to 30 seconds while it wakes up. Everything below is instant.</p>
+  <p class="hint">Everything on this page is a recording and loads instantly. The API itself is not running on a permanent host: it runs on a free instance that sleeps when idle, so opening its docs can take up to 30 seconds while it wakes up. <a href="https://shortlink-api-hv4c.onrender.com/docs" target="_blank" rel="noopener" style="color:#93a2bd">Open the API docs anyway</a>.</p>
 
   <p class="ar">
     كل طلب واستجابة تحت مسجّلين من الـAPI الشغال فعلًا بتاريخ ٣٠ ديسمبر ٢٠٢٦ — نفس أكواد الحالة ونفس الـJSON من غير أي تعديل.
     والكود كامل على جيت هاب وبيتشغل بـDocker في أمر واحد.
   </p>
 
-  <section>
+  <section id="examples">
     <h2 style="font-size:1.05rem;margin:0 0 4px">1 · Create a short link</h2>
     <div class="ex">
       <div class="ex-head"><span class="m post">POST</span> /api/links <span style="margin-left:auto">writes need the API key</span></div>
@@ -145,7 +145,7 @@ docker run -p 8000:8000 -e SHORTLINK_API_KEY=dev-key shortlink-api
 
   <div class="foot">
     <a href="https://github.com/YoussefAxiom/shortlink-api">Source on GitHub</a>
-    <a href="https://shortlink-api-hv4c.onrender.com/health">Health endpoint</a>
+    <a href="https://shortlink-api-hv4c.onrender.com/health">Health endpoint (same free instance)</a>
     <a href="https://youssefaxiom.github.io/portfolio/">Portfolio</a>
   </div>
 </div>
