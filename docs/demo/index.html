@@ -75,6 +75,7 @@
   var box = document.getElementById("status");
   var text = document.getElementById("status-text");
   var started = Date.now();
+  var done = false;
 
   function setState(cls, message) {
     box.className = "status" + (cls ? " " + cls : "");
@@ -82,35 +83,38 @@
   }
 
   // A cross-origin GET is enough to wake the instance. The API sends no CORS headers,
-  // so the response is opaque to this page - we can tell that something answered, not what.
+  // so the response is opaque here: we can tell that something answered, not what it said.
   function poke() {
     return fetch(API + "/health", { mode: "no-cors", cache: "no-store" });
   }
 
-  function tick() {
-    if (box.className.indexOf("ok") !== -1) return;
+  var timer = setInterval(function () {
+    if (done) return;
     var s = Math.round((Date.now() - started) / 1000);
-    if (box.className.indexOf("bad") === -1) {
-      setState("", "Waking the service… " + s + "s");
+    setState("", "Waking the service… " + s + "s");
+    if (s >= 40) {
+      done = true;
+      clearInterval(timer);
+      setState("bad", "Still starting after 40s. Press the button anyway — the second load is instant.");
     }
-  }
-  var timer = setInterval(tick, 1000);
+  }, 1000);
 
+  // Keep asking every few seconds: the first request is the one that starts the boot,
+  // and the ones after it return as soon as the instance answers.
   var attempts = 0;
   function attempt() {
+    if (done) return;
     attempts += 1;
     poke().then(function () {
+      if (done) return;
+      done = true;
       clearInterval(timer);
       var s = ((Date.now() - started) / 1000).toFixed(1);
       setState("ok", "The service answered after " + s + "s — the API is ready.");
     }).catch(function () {
-      if (attempts < 8) {
-        setTimeout(attempt, 3000);
-      } else {
-        clearInterval(timer);
-        setState("bad", "It is still starting. Wait a few seconds and press the button — the second load is instant.");
-      }
+      if (attempts < 8) setTimeout(attempt, 4000);
     });
+    if (attempts < 8) setTimeout(attempt, 4000);
   }
   attempt();
 })();
