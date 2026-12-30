@@ -14,7 +14,7 @@ Create short links with an API key, redirect them, and see who clicked. Built wi
 | `POST` | `/api/links` | API key | create a short link (custom code and expiry optional) |
 | `GET` | `/api/links` | API key | the newest 20 links (owner view) |
 | `GET` | `/api/links/{code}` | API key | full metadata for one link (owner view) |
-| `GET` | `/api/public/links/{code}` | – | the limited public view: code, short URL, active, expiry |
+| `GET` | `/api/public/links/{code}` | – | the limited public view: code, short URL, expiry |
 | `DELETE` | `/api/links/{code}` | API key | remove a link and its click history |
 | `GET` | `/api/links/{code}/stats` | API key | total clicks, last 14 days, top referrers |
 | `GET` | `/{code}` | – | 307 redirect to the target, logging the click (no JSON, no metadata) |
@@ -23,7 +23,7 @@ Design decisions that matter in an interview:
 
 - **Writes are authenticated, reads are not.** `X-API-Key` is compared with `secrets.compare_digest`, so a wrong key cannot be guessed by timing. A server with no key configured refuses writes with `503` instead of quietly accepting them.
 - **Rate limiting keyed on the caller's identity, not on a header it controls.** An authenticated request is limited by its API key (hashed); anonymous requests fall back to the socket peer address. `X-Forwarded-For` is only read when `SHORTLINK_TRUSTED_PROXY_HOPS` says how many proxies sit in front (Render needs `1`); with the default `0` the header is ignored, so a caller cannot mint itself a fresh budget by spoofing an address. The window is `SHORTLINK_CREATES_PER_HOUR`, default **30** - the same number the deployed blueprint uses. Exceeding it returns `429` with `Retry-After`. It is in-process on purpose: one small service, one process. A multi-process deployment would move it to Redis.
-- **Public and private views are separate.** `GET /api/public/links/{code}` returns four fields and nothing else: no target, no note, no creation time. Everything else - the list, full metadata, click analytics with referrers - requires the API key, because referrers and notes are the owner's business.
+- **Public and private views are separate.** `GET /api/public/links/{code}` returns three fields and nothing else: no target, no note, no creation time. Everything else - the list, full metadata, click analytics with referrers - requires the API key, because referrers and notes are the owner's business.
 - **Expiring links** return `410 Gone`, not `404`, so a caller can tell "never existed" from "used to exist".
 - **Validation at the edge:** only `http`/`https` URLs with a real domain, custom codes limited to `[A-Za-z0-9_-]{3,32}` and a reserved-word list (`api`, `docs`, `health`, ...) so a short link can never shadow a route.
 - **SQLite in WAL mode, every query parameterised.** No ORM, no string-built SQL.
