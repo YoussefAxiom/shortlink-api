@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
+from unittest.mock import patch
 
 API_KEY = "test-key"
 HEADERS = {"X-API-Key": API_KEY}
@@ -101,3 +102,73 @@ def test_head_on_health_still_answers_200(client: TestClient) -> None:
     assert head_response.status_code == 200
     assert head_response.content == b"", "a HEAD response carries no body"
     assert get_response.json()["status"] == "ok"
+
+
+# Issue #5: the API sent no CORS headers, so a browser on another origin could not call it.
+def cors_client(origins: tuple[str, ...]) -> TestClient:
+    settings = Settings(
+        database_path=":memory:",
+        base_url="http://short.test",
+        api_key=API_KEY,
+        creates_per_hour=100,
+        cors_origins=origins,
+    )
+    return TestClient(create_app(settings))
+
+
+def test_preflight_from_an_allowed_origin_returns_cors_headers() -> None:
+    client = cors_client(("https://app.example",))
+    response = client.options(
+        "/api/links",
+        headers={
+            "Origin": "https://app.example",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "X-API-Key, Content-Type",
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.headers["access-control-allow-origin"] == "https://app.example"
+    methods = {method.strip() for method in response.headers["access-control-allow-methods"].split(",")}
+    assert {"GET", "HEAD", "POST", "DELETE"} <= methods
+    assert "OPTIONS" not in methods
+    allowed_headers = response.headers["access-control-allow-headers"].lower()
+    assert "x-api-key" in allowed_headers and "content-type" in allowed_headers
+    actual = client.get("/api/links", headers={"Origin": "https://app.example", "X-API-Key": API_KEY})
+    assert actual.status_code == 200
+    assert actual.headers["access-control-allow-origin"] == "https://app.example"
+
+
+def test_preflight_from_a_disallowed_origin_gets_no_cors_headers() -> None:
+    client = cors_client(("https://app.example",))
+    response = client.options(
+        "/api/links",
+        headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"},
+    )
+    assert response.status_code == 400
+    assert "access-control-allow-origin" not in response.headers
+    actual = client.get("/api/links", headers={"Origin": "https://evil.example", "X-API-Key": API_KEY})
+    assert actual.status_code == 200
+    assert "access-control-allow-origin" not in actual.headers
+
+
+def test_without_configured_origins_no_cors_headers_are_added(client: TestClient) -> None:
+    actual = client.get("/health", headers={"Origin": "https://app.example"})
+    assert "access-control-allow-origin" not in actual.headers
+    response = client.options(
+        "/api/links", headers={"Origin": "https://app.example", "Access-Control-Request-Method": "POST"}
+    )
+    assert response.status_code == 405
+
+
+def test_cors_origins_are_read_from_the_environment_and_wildcard_is_rejected() -> None:
+    with patch.dict("os.environ", {"SHORTLINK_CORS_ORIGINS": "https://app.example/, http://localhost:5173"}):
+        assert Settings.from_env().cors_origins == ("https://app.example", "http://localhost:5173")
+    with patch.dict("os.environ", {"SHORTLINK_CORS_ORIGINS": "*"}):
+        with pytest.raises(ValueError):
+            Settings.from_env()
+
+
+def test_wildcard_origin_is_not_installed_as_middleware() -> None:
+    client = cors_client(("*",))
+    response = client.get("/health", headers={"Origin": "https://evil.example"})
+    assert "access-control-allow-origin" not in response.headers
