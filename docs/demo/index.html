@@ -75,46 +75,63 @@
   var box = document.getElementById("status");
   var text = document.getElementById("status-text");
   var started = Date.now();
-  var done = false;
+  var answered = false;
+  var attempts = 0;
 
   function setState(cls, message) {
     box.className = "status" + (cls ? " " + cls : "");
     text.textContent = message;
   }
 
-  // A cross-origin GET is enough to wake the instance. The API sends no CORS headers,
-  // so the response is opaque here: we can tell that something answered, not what it said.
-  function poke() {
-    return fetch(API + "/health", { mode: "no-cors", cache: "no-store" });
+  // An image request needs no CORS, so it reaches the API from any page. The endpoint
+  // answers with JSON, which never decodes as an image - the error event is the answer.
+  function ping() {
+    return new Promise(function (resolve) {
+      var img = new Image();
+      var settled = false;
+      var finish = function () {
+        if (settled) return;
+        settled = true;
+        resolve(true);
+      };
+      img.onload = finish;
+      img.onerror = finish;
+      img.src = API + "/health?_=" + Date.now();
+      setTimeout(function () {
+        if (!settled) { settled = true; resolve(false); }
+      }, 32000);
+    });
   }
 
   var timer = setInterval(function () {
-    if (done) return;
+    if (answered) return;
     var s = Math.round((Date.now() - started) / 1000);
     setState("", "Waking the service… " + s + "s");
-    if (s >= 40) {
-      done = true;
+    if (s >= 45) {
+      answered = true;
       clearInterval(timer);
-      setState("bad", "Still starting after 40s. Press the button anyway — the second load is instant.");
+      setState("bad", "Still starting after 45s. Press the button anyway — the second load is instant.");
     }
   }, 1000);
 
-  // Keep asking every few seconds: the first request is the one that starts the boot,
-  // and the ones after it return as soon as the instance answers.
-  var attempts = 0;
   function attempt() {
-    if (done) return;
+    if (answered) return;
     attempts += 1;
-    poke().then(function () {
-      if (done) return;
-      done = true;
-      clearInterval(timer);
+    ping().then(function (ok) {
+      if (answered) return;
       var s = ((Date.now() - started) / 1000).toFixed(1);
-      setState("ok", "The service answered after " + s + "s — the API is ready.");
-    }).catch(function () {
-      if (attempts < 8) setTimeout(attempt, 4000);
+      if (ok) {
+        answered = true;
+        clearInterval(timer);
+        setState("ok", "It answered after " + s + "s. If the docs are still slow, press the button again — the second load is instant.");
+      } else if (attempts < 6) {
+        setTimeout(attempt, 2000);
+      } else {
+        answered = true;
+        clearInterval(timer);
+        setState("bad", "It is still starting. Press the button — the second load is instant.");
+      }
     });
-    if (attempts < 8) setTimeout(attempt, 4000);
   }
   attempt();
 })();
