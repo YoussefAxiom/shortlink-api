@@ -56,6 +56,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return "ip:" + peer
     api_key_dependency = require_api_key(settings)
 
+    # -- hardening ---------------------------------------------------------
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        """Headers that make a browser treat these answers as data.
+
+        They matter more here than on a plain API: the service answers with JSON
+        that repeats a caller-supplied code, and it redirects to a stored target.
+        """
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        if settings.base_url.startswith("https://"):
+            # Only when the service is really on TLS: HSTS on a plain-HTTP dev
+            # server would pin the browser to https://localhost.
+            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+        return response
+
     app.state.settings = settings
     app.state.store = store
     app.state.limiter = limiter

@@ -9,6 +9,10 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 CODE_ALPHABET = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+# No code this service mints or accepts is longer than 32 characters (custom codes
+# are capped by the request model). Anything longer is not a link, and the path is
+# never used to size a lookup or an error message.
+MAX_CODE_LENGTH = 64
 RESERVED_CODES = {
     "api", "docs", "redoc", "openapi.json", "health", "admin", "static", "favicon.ico",
 }
@@ -111,6 +115,8 @@ class LinkStore:
 
     # -- reads -------------------------------------------------------------
     def get(self, code: str) -> Link:
+        if len(code) > MAX_CODE_LENGTH:
+            raise LinkNotFound(code[:MAX_CODE_LENGTH])
         row = self.conn.execute("SELECT * FROM links WHERE code = ?", (code,)).fetchone()
         if row is None:
             raise LinkNotFound(code)
@@ -160,7 +166,7 @@ class LinkStore:
     def record_click(self, link: Link, referrer: str | None, user_agent: str | None) -> None:
         self.conn.execute(
             "INSERT INTO clicks (link_id, clicked_at, referrer, user_agent) VALUES (?, ?, ?, ?)",
-            (link.id, iso(utcnow()), referrer, (user_agent or "")[:300]),
+            (link.id, iso(utcnow()), (referrer or "")[:300], (user_agent or "")[:300]),
         )
 
     def stats(self, code: str) -> dict[str, Any]:
