@@ -1,0 +1,35 @@
+name: keepalive
+
+# Render's free plan puts a web service to sleep after about fifteen minutes without
+# traffic, and the next request has to wait for it to boot - long enough that a browser
+# gives up first (ERR_CONNECTION_ABORTED). A request every ten minutes keeps it awake.
+#
+# This does not cost anything: it is a public GET against a public endpoint, it needs no
+# secrets, and it reads nothing from this repository.
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    name: Ping /health
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Wake the instance and check that it answers
+        run: |
+          set -euo pipefail
+          url="https://shortlink-api-hv4c.onrender.com/health"
+          start=$(date +%s)
+          code=$(curl -s -o /tmp/health.json -w '%{http_code}' \
+            --max-time 60 --retry 3 --retry-delay 5 --retry-all-errors \
+            "$url")
+          elapsed=$(( $(date +%s) - start ))
+          echo "status=$code elapsed=${elapsed}s"
+          echo "body: $(cat /tmp/health.json)"
+          test "$code" = "200"
