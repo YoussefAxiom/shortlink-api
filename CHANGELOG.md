@@ -2,6 +2,12 @@
 
 Every release is a real commit range in this repository, dated the day it was pushed. Versions follow semantic versioning; the date is the local date of the release commit.
 
+## 1.2.0 - 2026-12-30
+
+### Added
+
+- **Optional CORS for browser clients** ([#5](https://github.com/YoussefAxiom/shortlink-api/issues/5)). `SHORTLINK_CORS_ORIGINS` takes a comma-separated list of explicit origins (for example `https://app.example,http://localhost:5173`); `*` is rejected because the API authenticates with an API key. When the list is set, `CORSMiddleware` answers preflight requests for `GET`, `HEAD`, `POST` and `DELETE` and allows the `X-API-Key` and `Content-Type` headers; an origin outside the list gets no `Access-Control-Allow-Origin` header. When the setting is unset, no CORS headers are added, as before. Regression tests for the issue live in `tests/test_regressions.py`.
+
 ## 1.1.1 - 2026-12-29
 
 ### Fixed

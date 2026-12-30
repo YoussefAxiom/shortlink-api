@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from fastapi import Depends, FastAPI, Header, Request, Response, status
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from .config import Settings
@@ -24,7 +25,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
     app = FastAPI(
         title="shortlink-api",
-        version="1.1.1",
+        version="1.2.0",
         description=(
             "A small URL shortener with API-key protected writes, per-IP rate limiting, "
             "expiring links and click analytics."
@@ -36,6 +37,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.retention_days > 0:
         store.purge(settings.retention_days)
     limiter = RateLimiter(limit=settings.creates_per_hour, window_seconds=3600)
+    allowed_origins = [origin for origin in settings.cors_origins if origin != "*"]
+    if allowed_origins:
+        # Only the methods the API serves, and only the headers it reads. No "*":
+        # requests carry the API key, and credentials are not used as cookies.
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=allowed_origins,
+            allow_methods=["GET", "HEAD", "POST", "DELETE"],
+            allow_headers=["X-API-Key", "Content-Type"],
+        )
 
     def rate_limit_identity(request: Request, api_key: str | None) -> str:
         """Who the limit applies to.
