@@ -115,10 +115,10 @@ $ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8099/does-not-exist
 ## Tests
 
 ```bash
-python -m pytest tests -q      # 26 passed
+python -m pytest tests -q      # 40 passed
 ```
 
-Covered: health (including the exact link count), URL normalisation before storing, creating with a valid and an invalid key, generated codes being unique, duplicate and reserved custom codes, bad URLs, redirect plus click recording, `404` for unknown codes, `410` for expired links, delete (and delete without the key), newest-first listing, the rate limiter blocking the third create in a window, the limiter's sliding window on a fake clock, empty stats for a fresh link, the private endpoints returning `401` without the key, the public view exposing exactly three fields, deleting a link after a click (analytics disappear with it), the expiry timestamp matching the requested days, and rate limiting following the API key rather than a spoofable `X-Forwarded-For`. CI runs the suite on Python 3.10 and 3.12 and then boots a real uvicorn process and polls `/health`.
+Covered: health (including the exact link count), URL normalisation before storing, creating with a valid and an invalid key, generated codes being unique, duplicate and reserved custom codes, bad URLs, redirect plus click recording, `404` for unknown codes, `410` for expired links, delete (and delete without the key), newest-first listing, the rate limiter blocking the third create in a window, the limiter's sliding window on a fake clock, empty stats for a fresh link, the private endpoints returning `401` without the key, the public view exposing exactly three fields, deleting a link after a click (analytics disappear with it), the expiry timestamp matching the requested days, rate limiting following the API key rather than a spoofable `X-Forwarded-For`, and the hardening cases: the security headers on every response (HSTS only when the service is really on TLS), an over-long code path answered without sizing a lookup or an error message, and the stored referrer capped like the user agent. CI runs the suite on Python 3.10 and 3.12 and then boots a real uvicorn process and polls `/health`.
 
 ## Project layout
 
@@ -129,7 +129,7 @@ app/db.py         connection and schema
 app/models.py     Pydantic request/response models and validators
 app/security.py   API key dependency and sliding-window limiter
 app/config.py     environment settings
-tests/            17 end-to-end tests
+tests/            40 tests: the API end to end, the filed regressions, the hardening cases
 Dockerfile        python:3.12-slim image with a healthcheck
 render.yaml       free Render blueprint
 ```
