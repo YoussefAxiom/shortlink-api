@@ -50,7 +50,10 @@ Free deployment: `render.yaml` is a Render blueprint (Docker runtime, free plan)
 
 ## Live instance
 
-Deployed on Render's free plan: **https://shortlink-api-hv4c.onrender.com/docs** — the interactive API docs. The root path serves nothing, and free instances sleep when idle, so the first request can take up to a minute.
+Deployed on Render's free plan: **https://shortlink-api-hv4c.onrender.com/docs** — the interactive API docs. The root path serves nothing. A free instance sleeps after about 15 minutes without traffic, and the
+first request afterwards can hang rather than merely be slow: measured on 31 Dec 2026, repeated
+requests did not wake it and a redeploy did. `healthwatch` probes this service's `/health` every 60
+seconds to keep it awake.
 
 The block below is a real session recorded against that instance. The database lives on the free plan's ephemeral disk, so the `cf-youssef` link from that session is gone after a redeploy; recreate it with the POST call.
 
@@ -72,7 +75,9 @@ $ curl https://shortlink-api-hv4c.onrender.com/api/links/cf-youssef/stats
  "top_referrers":[{"source":"https://t.me/icpc_obour","clicks":1}]}
 ```
 
-Free instances sleep when idle, so the first request after a pause can take up to a minute.
+A free instance sleeps after about 15 minutes without traffic, and the first request afterwards can
+hang rather than merely be slow; `healthwatch` probes this service's `/health` every 60 seconds to
+prevent that. If it is asleep anyway, trigger a deploy.
 
 ## A real session
 
